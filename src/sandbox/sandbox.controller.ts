@@ -16,7 +16,7 @@ import { LeaderboardService } from './leaderboard.service.js';
 import type { LeaderboardMetric, TimePeriod } from './leaderboard.service.js';
 
 @ApiTags('sandbox')
-@Controller('api/sandbox')
+@Controller('sandbox')
 export class SandboxController {
   constructor(
     private sandboxService: SandboxService,
