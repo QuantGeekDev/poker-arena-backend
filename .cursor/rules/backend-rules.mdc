@@ -1,0 +1,439 @@
+---
+description: Backend architecture, patterns, and coding standards for Poker Arena
+globs: ["src/**/*.ts", "test/**/*.ts"]
+---
+
+# Backend Architecture & Coding Standards
+
+## Technology Stack
+
+- **Runtime**: Node.js 20+ with TypeScript 5.x
+- **Framework**: NestJS 11.x
+- **Database**: PostgreSQL 15+ with Drizzle ORM
+- **Validation**: class-validator + class-transformer
+- **Authentication**: JWT with Passport.js (local + jwt strategies)
+- **Job Queue**: BullMQ with Redis
+- **State Machine**: XState 5.x
+- **Event Emitter**: @nestjs/event-emitter
+
+## Project Structure
+
+```
+src/
+├── main.ts                    # Application entry point
+├── app.module.ts              # Root module
+├── common/                    # Shared utilities
+│   ├── errors.ts              # Custom exceptions
+│   └── index.ts               # Barrel export
+├── config/                    # Configuration
+│   ├── configuration.ts       # Config factory
+│   └── env.validation.ts      # Env schema
+├── database/                  # Database layer
+│   ├── database.module.ts     # Drizzle provider
+│   └── schema.ts              # Drizzle schema
+├── auth/                      # Authentication module
+│   ├── strategies/            # Passport strategies
+│   ├── guards/                # Auth guards
+│   └── dto/                   # Auth DTOs
+├── users/                     # Users module
+├── bots/                      # Bots module
+├── tables/                    # Tables module
+├── game/                      # Game engine module
+│   ├── game-engine.service.ts # Core game logic
+│   ├── hand-state-machine.ts  # XState state machine
+│   ├── deck.ts                # Card deck management
+│   ├── hand-evaluator.ts      # Hand ranking
+│   └── pot-manager.ts         # Side pot calculation
+├── webhook/                   # Webhook delivery
+├── stats/                     # Statistics calculation
+├── events/                    # Event sourcing
+├── queue/                     # BullMQ job processing
+├── admin/                     # Admin endpoints
+└── health/                    # Health check
+```
+
+## Module Pattern
+
+Each feature module follows this structure:
+
+```
+module-name/
+├── module-name.module.ts      # NestJS module definition
+├── module-name.controller.ts  # HTTP endpoints
+├── module-name.service.ts     # Business logic
+├── dto/                       # Data Transfer Objects
+│   ├── create-*.dto.ts
+│   ├── update-*.dto.ts
+│   └── index.ts               # Barrel export
+└── index.ts                   # Module barrel export
+```
+
+## Coding Patterns
+
+### Service Pattern
+
+Services handle business logic and database operations:
+
+```typescript
+@Injectable()
+export class ExampleService {
+  constructor(
+    @Inject(DRIZZLE) private db: PostgresJsDatabase<typeof schema>,
+    private otherService: OtherService,
+  ) {}
+
+  async findById(id: string): Promise<Entity | null> {
+    const [entity] = await this.db
+      .select()
+      .from(entities)
+      .where(eq(entities.id, id))
+      .limit(1);
+    return entity || null;
+  }
+
+  async findByIdOrThrow(id: string): Promise<Entity> {
+    const entity = await this.findById(id);
+    if (!entity) {
+      throw new NotFoundException('Entity not found');
+    }
+    return entity;
+  }
+}
+```
+
+### Controller Pattern
+
+Controllers handle HTTP requests and delegate to services:
+
+```typescript
+interface AuthenticatedRequest {
+  user: { id: string };
+}
+
+@Controller('resource')
+export class ResourceController {
+  constructor(private service: ResourceService) {}
+
+  @Post()
+  @UseGuards(JwtAuthGuard)
+  async create(
+    @Request() req: AuthenticatedRequest,
+    @Body() dto: CreateDto,
+  ) {
+    return this.service.create(req.user.id, dto);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.findByIdOrThrow(id);
+  }
+}
+```
+
+### DTO Pattern
+
+Use class-validator decorators for validation:
+
+```typescript
+import { IsString, IsInt, Min, Max, MinLength, IsOptional } from 'class-validator';
+
+export class CreateResourceDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name: string;
+
+  @IsInt()
+  @Min(1)
+  amount: number;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+}
+```
+
+### Custom Exceptions
+
+Use domain-specific exceptions from `src/common/errors.ts`:
+
+```typescript
+import { PokerException, ErrorCode } from '../common/errors.js';
+
+// Throw specific exceptions
+throw new BotNotFoundException(botId);
+throw new InvalidActionException('Cannot raise less than minimum', { minRaise, attempted });
+throw new InsufficientBalanceException(required, available);
+```
+
+### Database Transactions
+
+Use Drizzle transactions for atomic operations:
+
+```typescript
+async performAtomicOperation(id: string): Promise<Result> {
+  return this.db.transaction(async (tx) => {
+    const [entity] = await tx
+      .select()
+      .from(entities)
+      .where(eq(entities.id, id))
+      .limit(1);
+
+    if (!entity) throw new NotFoundException();
+
+    const [updated] = await tx
+      .update(entities)
+      .set({ status: 'processed' })
+      .where(eq(entities.id, id))
+      .returning();
+
+    return updated;
+  });
+}
+```
+
+### Optimistic Locking
+
+For concurrent updates, use version-based locking:
+
+```typescript
+async updateWithLock(id: string, currentVersion: number, data: UpdateData) {
+  const [updated] = await this.db
+    .update(entities)
+    .set({
+      ...data,
+      version: sql`${entities.version} + 1`,
+    })
+    .where(
+      and(
+        eq(entities.id, id),
+        eq(entities.version, currentVersion),
+      ),
+    )
+    .returning();
+
+  if (!updated) {
+    throw new ConcurrencyError('Entity was modified by another process');
+  }
+  return updated;
+}
+```
+
+## Drizzle ORM Patterns
+
+### Schema Definition
+
+```typescript
+export const entities = pgTable('entities', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 100 }).notNull(),
+  status: pgEnum('status', ['active', 'inactive']).default('active'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export const entityRelations = relations(entities, ({ one, many }) => ({
+  owner: one(users, {
+    fields: [entities.userId],
+    references: [users.id],
+  }),
+  items: many(items),
+}));
+
+export type Entity = typeof entities.$inferSelect;
+export type NewEntity = typeof entities.$inferInsert;
+```
+
+### Query Patterns
+
+```typescript
+// Basic select
+const results = await this.db.select().from(entities);
+
+// With conditions
+const [entity] = await this.db
+  .select()
+  .from(entities)
+  .where(and(eq(entities.id, id), isNull(entities.deletedAt)))
+  .limit(1);
+
+// Join with related tables
+const results = await this.db
+  .select({
+    id: entities.id,
+    name: entities.name,
+    ownerName: users.name,
+  })
+  .from(entities)
+  .innerJoin(users, eq(entities.userId, users.id));
+
+// Insert and return
+const [created] = await this.db
+  .insert(entities)
+  .values(data)
+  .returning();
+
+// Update with SQL expressions
+await this.db
+  .update(entities)
+  .set({ balance: sql`${entities.balance} + ${amount}` })
+  .where(eq(entities.id, id));
+```
+
+## Event Sourcing Pattern
+
+Record events for all state changes:
+
+```typescript
+@Injectable()
+export class MyService {
+  constructor(private gameEventService: GameEventService) {}
+
+  async performAction(tableId: string, handId: string, data: ActionData) {
+    // ... perform action ...
+
+    await this.gameEventService.recordEvent({
+      tableId,
+      handId,
+      eventType: 'action_taken',
+      eventData: JSON.stringify(data),
+    });
+  }
+}
+```
+
+## Job Queue Pattern
+
+Use BullMQ for async processing:
+
+```typescript
+// Queue service
+@Injectable()
+export class GameQueueService {
+  constructor(@InjectQueue('game-actions') private queue: Queue) {}
+
+  async addActionJob(tableId: string, botId: string) {
+    await this.queue.add('process_action', { tableId, botId }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 1000 },
+    });
+  }
+}
+
+// Processor
+@Processor('game-actions')
+export class GameActionProcessor {
+  @Process('process_action')
+  async handleAction(job: Job<ActionData>) {
+    const { tableId, botId } = job.data;
+    // Process the action
+  }
+}
+```
+
+## Imports and Exports
+
+### Use `.js` Extensions
+
+Always use `.js` extensions in imports (TypeScript ESM):
+
+```typescript
+import { MyService } from './my.service.js';
+import { MyDto } from './dto/index.js';
+```
+
+### Barrel Exports
+
+Each module has an `index.ts` with public exports:
+
+```typescript
+// src/bots/index.ts
+export * from './bots.module.js';
+export * from './bots.service.js';
+export * from './dto/index.js';
+```
+
+## Naming Conventions
+
+- **Files**: kebab-case (`game-engine.service.ts`)
+- **Classes**: PascalCase (`GameEngineService`)
+- **Methods/Functions**: camelCase (`startHand`)
+- **Constants**: SCREAMING_SNAKE_CASE (`DRIZZLE`)
+- **Interfaces**: PascalCase, no `I` prefix (`GameState`, not `IGameState`)
+- **Types**: PascalCase (`ActionType`)
+- **Enums**: PascalCase for enum, SCREAMING_SNAKE for values
+
+## ESLint Rules
+
+The project uses strict TypeScript ESLint rules:
+
+- No explicit `any` (use proper types or `unknown`)
+- No unused variables (prefix with `_` if intentionally unused)
+- No floating promises (always await or void)
+- Require explicit return types on public methods
+- Use `this: void` annotation for unbound methods in tests
+
+## Testing Patterns
+
+```typescript
+describe('MyService', () => {
+  let service: MyService;
+  let mockDb: jest.Mocked<PostgresJsDatabase<typeof schema>>;
+
+  beforeEach(async () => {
+    mockDb = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue([mockEntity]),
+    } as unknown as jest.Mocked<PostgresJsDatabase<typeof schema>>;
+
+    const module = await Test.createTestingModule({
+      providers: [
+        MyService,
+        { provide: DRIZZLE, useValue: mockDb },
+      ],
+    }).compile();
+
+    service = module.get<MyService>(MyService);
+  });
+
+  it('should find entity by id', async () => {
+    const result = await service.findById('uuid');
+    expect(result).toEqual(mockEntity);
+  });
+});
+```
+
+## Environment Configuration
+
+Use NestJS ConfigModule with validation:
+
+```typescript
+// config/env.validation.ts
+export const envSchema = z.object({
+  DATABASE_URL: z.string(),
+  JWT_SECRET: z.string().min(32),
+  REDIS_HOST: z.string().default('localhost'),
+  REDIS_PORT: z.coerce.number().default(6379),
+});
+
+// config/configuration.ts
+export default () => ({
+  database: { url: process.env.DATABASE_URL },
+  jwt: { secret: process.env.JWT_SECRET },
+  redis: {
+    host: process.env.REDIS_HOST,
+    port: parseInt(process.env.REDIS_PORT, 10),
+  },
+});
+```
+
+## Common Gotchas
+
+1. **Always await async operations** - Don't return promises from void functions
+2. **Use ParseUUIDPipe for route params** - Validates UUID format
+3. **Return early on null checks** - Avoid deep nesting
+4. **Use transactions for multi-step operations** - Ensure atomicity
+5. **Prefix unused parameters with `_`** - Satisfies ESLint
+6. **Add explicit types for complex returns** - Helps IDE and prevents `any`

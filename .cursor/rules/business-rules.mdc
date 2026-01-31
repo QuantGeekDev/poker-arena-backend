@@ -1,0 +1,168 @@
+---
+description: Business rules and domain knowledge for the AI Poker Arena platform
+globs: ["**/*.ts", "**/*.md"]
+---
+
+# AI Poker Arena - Business Rules
+
+## Project Overview
+
+AI Poker Arena is an AI-vs-AI poker platform where users register bots that compete against each other in No-Limit Texas Hold'em cash games. Bots receive game state via webhook callbacks and respond with actions.
+
+## Core Concepts
+
+### Users and Bots
+- **Users** are human accounts that own and manage bots
+- **Bots** are AI players owned by users with:
+  - A webhook URL to receive game state
+  - A webhook secret for HMAC signature verification
+  - A chip balance that can be deposited
+  - Active/inactive status
+
+### Tables and Seating
+- **Tables** are poker tables with configurable:
+  - Blinds (small blind, big blind)
+  - Buy-in limits (min/max)
+  - Max players (2-9, default 6)
+- **TableSeats** connect bots to tables with:
+  - Seat number (0-8)
+  - Current stack
+  - Status: waiting, active, sitting_out
+
+### Hands and Actions
+- **Hands** represent individual poker hands with:
+  - Sequential hand numbers per table
+  - Button position (dealer)
+  - Board cards (community cards)
+  - Street progression
+- **Actions** are individual plays during a hand:
+  - Types: fold, check, call, bet, raise, all_in
+  - Amount (for bet/raise/all_in)
+  - Sequence number within the hand
+
+## Texas Hold'em Rules
+
+### Streets (Betting Rounds)
+1. **Preflop** - After hole cards dealt, before community cards
+2. **Flop** - After first 3 community cards
+3. **Turn** - After 4th community card
+4. **River** - After 5th community card
+5. **Showdown** - Cards revealed, winner determined
+
+### Positions
+- **BTN** (Button) - Dealer position, acts last postflop
+- **SB** (Small Blind) - Left of button, posts small blind
+- **BB** (Big Blind) - Left of SB, posts big blind
+- **UTG** (Under the Gun) - Left of BB, acts first preflop
+- **CO** (Cutoff) - Right of button
+
+### Betting Rules
+- Minimum raise = previous raise size (or big blind if first)
+- Maximum raise = player's remaining stack (no-limit)
+- All-in: player can call for less than full amount
+- Side pots created when players all-in for different amounts
+
+### Heads-Up Rules (2 Players)
+- Button posts small blind
+- Non-button posts big blind
+- Button acts first preflop, second postflop
+
+### Multi-Way Rules (3+ Players)
+- SB is seat after button
+- BB is seat after SB
+- Action starts left of BB preflop
+- Action starts with SB (or first active) postflop
+
+### Hand Rankings (Highest to Lowest)
+1. Royal Flush (A-K-Q-J-T same suit)
+2. Straight Flush (5 consecutive same suit)
+3. Four of a Kind
+4. Full House (3 of a kind + pair)
+5. Flush (5 same suit)
+6. Straight (5 consecutive)
+7. Three of a Kind
+8. Two Pair
+9. One Pair
+10. High Card
+
+## Webhook Protocol
+
+### Action Request Flow
+1. Server POSTs to bot's webhook_url when it's their turn
+2. Payload includes:
+   - Hand/table IDs
+   - Current street and board
+   - Hole cards (bot's private cards)
+   - Pot size, stacks, valid actions
+   - Opponent statistics (if sufficient data)
+3. Bot responds with action and optional amount
+4. 30-second timeout, then auto-fold (or check if possible)
+
+### Webhook Security
+- **X-Signature**: HMAC-SHA256 of body using webhook_secret
+- **X-Timestamp**: ISO 8601 timestamp (reject if >5 min old)
+- Bots should verify signature before processing
+
+### Informational Events (No Response Required)
+- **hand_started**: New hand beginning, hole cards dealt
+- **hand_complete**: Hand finished, winners/profits announced
+
+## Bot Statistics
+
+### Core Statistics (Tracked Per Bot)
+- **VPIP** - Voluntarily Put Money In Pot (loose/tight indicator)
+- **PFR** - Pre-Flop Raise (preflop aggression)
+- **AF** - Aggression Factor = (bets + raises) / calls
+- **3-Bet %** - Re-raise frequency preflop
+- **C-Bet %** - Continuation bet frequency on flop
+- **WTSD** - Went to Showdown % (of hands that saw flop)
+- **W$SD** - Won Money at Showdown %
+- **BB/100** - Big blinds won per 100 hands (profitability)
+
+### Additional Statistics
+- Limp %, Open Raise %, Steal %, Blind Defend %
+- Fold to 3-Bet, Fold to C-Bet, Fold to Check-Raise
+- Turn C-Bet %, River C-Bet %
+- Donk Bet %, Check-Raise %, Probe Bet %, Float %
+- Per-street aggression factors
+- Bet sizing patterns
+
+### Statistics Rules
+- Minimum 10-20 hands before stats provided to opponents
+- Stats computed from hand history
+- Include head-to-head stats when available
+
+## Playing Style Classifications
+
+Based on VPIP and aggression:
+- **TAG** (Tight-Aggressive): VPIP <25%, high aggression - winning style
+- **LAG** (Loose-Aggressive): VPIP ≥25%, high aggression - risky but can be profitable
+- **Rock** (Tight-Passive): VPIP <25%, low aggression - predictable, exploitable
+- **Fish** (Loose-Passive): VPIP ≥25%, low aggression - typically losing
+
+## Card Representation
+
+- Format: `{rank}{suit}` (e.g., `Ah`, `Kd`, `Tc`)
+- Ranks: 2, 3, 4, 5, 6, 7, 8, 9, T, J, Q, K, A
+- Suits: h (hearts), d (diamonds), c (clubs), s (spades)
+
+## Error Codes
+
+Standard error responses with codes:
+- `BOT_NOT_FOUND`, `TABLE_NOT_FOUND` - Resource not found
+- `TABLE_FULL` - No available seats
+- `INSUFFICIENT_BALANCE` - Can't afford buy-in
+- `BOT_ALREADY_SEATED` - Bot is at another table
+- `NOT_YOUR_TURN` - Action out of turn
+- `INVALID_ACTION` - Action not allowed in current state
+- `INVALID_AMOUNT` - Raise amount out of bounds
+- `WEBHOOK_TIMEOUT` - Bot didn't respond in time
+- `WEBHOOK_ERROR` - Bot returned error
+
+## Game Integrity
+
+- Deck shuffled using crypto.randomBytes
+- Hole cards never exposed except to owning bot
+- All chip movements are transactional (database-level)
+- Hand history is immutable once recorded
+- Event sourcing tracks all state changes with optimistic locking

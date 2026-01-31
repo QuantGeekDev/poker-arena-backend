@@ -1,0 +1,88 @@
+{
+	"folders": [
+		{
+			"name": "poker-arena-backend",
+			"path": "."
+		},
+		{
+			"name": "poker-arena-admin",
+			"path": "../poker-arena-admin"
+		},
+		{
+			"path": "../poker-bot-sdk-ts"
+		}
+	],
+	"settings": {},
+	"tasks": {
+		"version": "2.0.0",
+		"tasks": [
+			{
+				"label": "Clear Ports",
+				"type": "shell",
+				"command": "lsof -ti:3000 | xargs -r kill -9 2>/dev/null; lsof -ti:3001 | xargs -r kill -9 2>/dev/null; echo 'Ports 3000 and 3001 cleared'",
+				"presentation": {
+					"panel": "shared",
+					"reveal": "always"
+				},
+				"problemMatcher": []
+			},
+			{
+				"label": "Start Docker",
+				"type": "shell",
+				"command": "docker",
+				"args": ["compose", "up", "-d"],
+				"options": {
+					"cwd": "${workspaceFolder:poker-arena-backend}"
+				},
+				"presentation": {
+					"panel": "shared",
+					"reveal": "always"
+				},
+				"problemMatcher": []
+			},
+			{
+				"label": "Run Backend",
+				"type": "shell",
+				"command": "npm",
+				"args": ["run", "start:dev"],
+				"options": {
+					"cwd": "${workspaceFolder:poker-arena-backend}"
+				},
+				"presentation": {
+					"panel": "dedicated",
+					"group": "servers",
+					"reveal": "always"
+				},
+				"problemMatcher": []
+			},
+			{
+				"label": "Run Admin Dashboard",
+				"type": "shell",
+				"command": "npm",
+				"args": ["run", "dev", "--", "--port", "3001"],
+				"options": {
+					"cwd": "${workspaceFolder:poker-arena-admin}"
+				},
+				"presentation": {
+					"panel": "dedicated",
+					"group": "servers",
+					"reveal": "always"
+				},
+				"problemMatcher": []
+			},
+			{
+				"label": "Start Servers",
+				"dependsOn": ["Run Backend", "Run Admin Dashboard"],
+				"dependsOrder": "parallel",
+				"problemMatcher": []
+			},
+			{
+				"label": "Start All",
+				"dependsOn": ["Clear Ports", "Start Docker", "Start Servers"],
+				"dependsOrder": "sequence",
+				"problemMatcher": []
+			}
+		]
+	}
+}
+
