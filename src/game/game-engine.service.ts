@@ -220,17 +220,17 @@ export class GameEngineService {
         buttonSeat,
         playerIds: players.map((p) => p.botId),
         blinds: { small: table.smallBlind, big: table.bigBlind },
-      });
+      }, tx);
 
       await this.gameEventService.emitBlindsPosted(tableId, newHand.id, {
         smallBlind: { botId: sbPlayer.botId, amount: sbAmount },
         bigBlind: { botId: bbPlayer.botId, amount: bbAmount },
         pot: gameState.pot,
-      });
+      }, tx);
 
       await this.gameEventService.emitCardsDealt(tableId, newHand.id, {
         street: 'preflop',
-      });
+      }, tx);
 
       return gameState;
     });

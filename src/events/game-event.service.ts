@@ -141,6 +141,7 @@ export interface EmitEventParams {
   botId?: string;
   eventType: GameEventType;
   data: EventData;
+  tx?: PostgresJsDatabase<typeof schema>;
 }
 
 @Injectable()
@@ -153,7 +154,8 @@ export class GameEventService {
   ) {}
 
   async emit(params: EmitEventParams): Promise<GameEvent> {
-    const { tableId, handId, botId, eventType, data } = params;
+    const { tableId, handId, botId, eventType, data, tx } = params;
+    const dbInstance = tx || this.db;
 
     const eventData: NewGameEvent = {
       tableId,
@@ -163,7 +165,7 @@ export class GameEventService {
       eventData: JSON.stringify(data),
     };
 
-    const [savedEvent] = await this.db
+    const [savedEvent] = await dbInstance
       .insert(gameEvents)
       .values(eventData)
       .returning();
@@ -224,12 +226,14 @@ export class GameEventService {
     tableId: string,
     handId: string,
     data: Omit<HandStartedEventData, 'timestamp'>,
+    tx?: PostgresJsDatabase<typeof schema>,
   ): Promise<GameEvent> {
     return this.emit({
       tableId,
       handId,
       eventType: 'hand_started',
       data: { ...data, timestamp: new Date().toISOString() },
+      tx,
     });
   }
 
@@ -237,11 +241,13 @@ export class GameEventService {
     tableId: string,
     handId: string,
     data: Omit<BlindsPostedEventData, 'timestamp'>,
+    tx?: PostgresJsDatabase<typeof schema>,
   ): Promise<GameEvent> {
     return this.emit({
       tableId,
       handId,
       eventType: 'blinds_posted',
+      tx,
       data: { ...data, timestamp: new Date().toISOString() },
     });
   }
@@ -250,12 +256,14 @@ export class GameEventService {
     tableId: string,
     handId: string,
     data: Omit<CardsDealtEventData, 'timestamp'>,
+    tx?: PostgresJsDatabase<typeof schema>,
   ): Promise<GameEvent> {
     return this.emit({
       tableId,
       handId,
       eventType: 'cards_dealt',
       data: { ...data, timestamp: new Date().toISOString() },
+      tx,
     });
   }
 
