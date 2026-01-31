@@ -43,6 +43,6 @@ import { GAME_ACTIONS_QUEUE } from './constants.js';
     }),
   ],
   providers: [GameActionProcessor, GameQueueService],
-  exports: [BullModule, GameQueueService],
+  exports: [BullModule, GameQueueService, GameActionProcessor],
 })
 export class QueueModule {}
