@@ -618,4 +618,286 @@ export class AdminService {
   async getBotDetailedStats(botId: string) {
     return this.statsService.getBotStats(botId);
   }
+
+  // ============================================
+  // TABLE MANAGEMENT
+  // ============================================
+
+  async createTable(dto: {
+    name: string;
+    smallBlind: number;
+    bigBlind: number;
+    minBuyIn: number;
+    maxBuyIn: number;
+    maxPlayers?: number;
+  }) {
+    const [table] = await this.db
+      .insert(tables)
+      .values({
+        name: dto.name,
+        smallBlind: dto.smallBlind,
+        bigBlind: dto.bigBlind,
+        minBuyIn: dto.minBuyIn,
+        maxBuyIn: dto.maxBuyIn,
+        maxPlayers: dto.maxPlayers || 6,
+      })
+      .returning();
+
+    return table;
+  }
+
+  async joinTable(
+    tableId: string,
+    botId: string,
+    buyIn: number,
+    preferredSeat?: number,
+  ) {
+    // Get table info
+    const [table] = await this.db
+      .select()
+      .from(tables)
+      .where(eq(tables.id, tableId))
+      .limit(1);
+
+    if (!table) {
+      throw new Error('Table not found');
+    }
+
+    // Get bot info
+    const [bot] = await this.db
+      .select()
+      .from(bots)
+      .where(eq(bots.id, botId))
+      .limit(1);
+
+    if (!bot) {
+      throw new Error('Bot not found');
+    }
+
+    if (bot.balance < buyIn) {
+      throw new Error('Insufficient balance for buy-in');
+    }
+
+    // Check if bot is already seated
+    const [existingSeat] = await this.db
+      .select()
+      .from(tableSeats)
+      .where(eq(tableSeats.botId, botId))
+      .limit(1);
+
+    if (existingSeat) {
+      throw new Error('Bot is already seated at a table');
+    }
+
+    // Find available seat
+    const occupiedSeats = await this.db
+      .select({ seatNumber: tableSeats.seatNumber })
+      .from(tableSeats)
+      .where(eq(tableSeats.tableId, tableId));
+
+    if (occupiedSeats.length >= table.maxPlayers) {
+      throw new Error('Table is full');
+    }
+
+    const occupiedSeatNumbers = new Set(occupiedSeats.map((s) => s.seatNumber));
+
+    let seatNumber: number | undefined;
+
+    if (
+      preferredSeat !== undefined &&
+      !occupiedSeatNumbers.has(preferredSeat) &&
+      preferredSeat < table.maxPlayers
+    ) {
+      seatNumber = preferredSeat;
+    } else {
+      for (let i = 0; i < table.maxPlayers; i++) {
+        if (!occupiedSeatNumbers.has(i)) {
+          seatNumber = i;
+          break;
+        }
+      }
+    }
+
+    // Deduct from bot balance
+    await this.db
+      .update(bots)
+      .set({ balance: sql`${bots.balance} - ${buyIn}` })
+      .where(eq(bots.id, botId));
+
+    // Create seat
+    const [seat] = await this.db
+      .insert(tableSeats)
+      .values({
+        tableId,
+        botId,
+        seatNumber: seatNumber!,
+        stack: buyIn,
+        status: 'waiting',
+      })
+      .returning();
+
+    return {
+      tableId,
+      botId,
+      seatNumber: seat.seatNumber,
+      stack: seat.stack,
+      status: seat.status,
+    };
+  }
+
+  async leaveTable(tableId: string, botId: string) {
+    // Get seat info
+    const [seat] = await this.db
+      .select()
+      .from(tableSeats)
+      .where(
+        and(eq(tableSeats.tableId, tableId), eq(tableSeats.botId, botId)),
+      )
+      .limit(1);
+
+    if (!seat) {
+      throw new Error('Bot is not seated at this table');
+    }
+
+    // Return chips to bot balance
+    await this.db
+      .update(bots)
+      .set({ balance: sql`${bots.balance} + ${seat.stack}` })
+      .where(eq(bots.id, botId));
+
+    // Remove seat
+    await this.db.delete(tableSeats).where(eq(tableSeats.id, seat.id));
+
+    return {
+      success: true,
+      chipsReturned: seat.stack,
+    };
+  }
+
+  async deleteTable(tableId: string) {
+    // First check if there are any seated bots
+    const seats = await this.db
+      .select()
+      .from(tableSeats)
+      .where(eq(tableSeats.tableId, tableId));
+
+    if (seats.length > 0) {
+      // Remove all bots from the table first
+      await this.db.delete(tableSeats).where(eq(tableSeats.tableId, tableId));
+    }
+
+    // Clear any live game state
+    await this.gameEngine.clearGameState(tableId);
+
+    // Delete the table
+    await this.db.delete(tables).where(eq(tables.id, tableId));
+
+    return { success: true, message: 'Table deleted' };
+  }
+
+  async stopGame(tableId: string) {
+    // Update table status to waiting
+    await this.db
+      .update(tables)
+      .set({ status: 'waiting' })
+      .where(eq(tables.id, tableId));
+
+    // Clear the live game state
+    await this.gameEngine.clearGameState(tableId);
+
+    return { success: true, message: 'Game stopped' };
+  }
+
+  // ============================================
+  // BOT MANAGEMENT
+  // ============================================
+
+  async updateBot(
+    botId: string,
+    updates: { name?: string; webhookUrl?: string; isActive?: boolean },
+  ) {
+    const [bot] = await this.db
+      .update(bots)
+      .set(updates)
+      .where(eq(bots.id, botId))
+      .returning();
+
+    return bot;
+  }
+
+  async deleteBot(botId: string) {
+    // Check if bot is seated
+    const [seat] = await this.db
+      .select()
+      .from(tableSeats)
+      .where(eq(tableSeats.botId, botId))
+      .limit(1);
+
+    if (seat) {
+      // Remove from table first
+      await this.db.delete(tableSeats).where(eq(tableSeats.botId, botId));
+    }
+
+    // Delete the bot
+    await this.db.delete(bots).where(eq(bots.id, botId));
+
+    return { success: true, message: 'Bot deleted' };
+  }
+
+  async depositToBot(botId: string, amount: number) {
+    const [bot] = await this.db
+      .update(bots)
+      .set({ balance: sql`${bots.balance} + ${amount}` })
+      .where(eq(bots.id, botId))
+      .returning();
+
+    return bot;
+  }
+
+  async toggleBotActive(botId: string) {
+    const [currentBot] = await this.db
+      .select()
+      .from(bots)
+      .where(eq(bots.id, botId))
+      .limit(1);
+
+    if (!currentBot) {
+      throw new Error('Bot not found');
+    }
+
+    const [bot] = await this.db
+      .update(bots)
+      .set({ isActive: !currentBot.isActive })
+      .where(eq(bots.id, botId))
+      .returning();
+
+    return bot;
+  }
+
+  async getAvailableBots() {
+    // Get bots that are not currently seated at any table
+    const seatedBotIds = this.db
+      .select({ botId: tableSeats.botId })
+      .from(tableSeats);
+
+    const availableBots = await this.db
+      .select({
+        id: bots.id,
+        name: bots.name,
+        balance: bots.balance,
+        isActive: bots.isActive,
+        userId: bots.userId,
+        userName: users.username,
+      })
+      .from(bots)
+      .innerJoin(users, eq(bots.userId, users.id))
+      .where(
+        and(
+          eq(bots.isActive, true),
+          sql`${bots.id} NOT IN (${seatedBotIds})`,
+        ),
+      );
+
+    return availableBots;
+  }
 }

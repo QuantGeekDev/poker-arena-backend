@@ -462,6 +462,13 @@ export class GameEngineService {
       .where(eq(activeGameStates.tableId, tableId));
   }
 
+  /**
+   * Public method to clear game state - used by admin to stop games
+   */
+  async clearGameState(tableId: string): Promise<void> {
+    await this.deleteGameState(tableId);
+  }
+
   async buildActionRequest(
     tableId: string,
     botId: string,
