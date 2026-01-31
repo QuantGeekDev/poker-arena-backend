@@ -1,7 +1,7 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { GAME_ACTIONS_QUEUE } from './queue.module.js';
+import { GAME_ACTIONS_QUEUE } from './constants.js';
 import {
   GameJobData,
   RequestActionJobData,

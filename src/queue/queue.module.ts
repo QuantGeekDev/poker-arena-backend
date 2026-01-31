@@ -3,8 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GameActionProcessor } from './game-action.processor.js';
 import { GameQueueService } from './game-queue.service.js';
-
-export const GAME_ACTIONS_QUEUE = 'game-actions';
+import { GAME_ACTIONS_QUEUE } from './constants.js';
 
 @Global()
 @Module({

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, Job } from 'bullmq';
-import { GAME_ACTIONS_QUEUE } from './queue.module.js';
+import { GAME_ACTIONS_QUEUE } from './constants.js';
 
 export interface RequestActionJobData {
   type: 'request_action';
