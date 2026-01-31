@@ -750,9 +750,7 @@ export class AdminService {
     const [seat] = await this.db
       .select()
       .from(tableSeats)
-      .where(
-        and(eq(tableSeats.tableId, tableId), eq(tableSeats.botId, botId)),
-      )
+      .where(and(eq(tableSeats.tableId, tableId), eq(tableSeats.botId, botId)))
       .limit(1);
 
     if (!seat) {
@@ -892,10 +890,7 @@ export class AdminService {
       .from(bots)
       .innerJoin(users, eq(bots.userId, users.id))
       .where(
-        and(
-          eq(bots.isActive, true),
-          sql`${bots.id} NOT IN (${seatedBotIds})`,
-        ),
+        and(eq(bots.isActive, true), sql`${bots.id} NOT IN (${seatedBotIds})`),
       );
 
     return availableBots;

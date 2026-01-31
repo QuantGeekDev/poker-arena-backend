@@ -207,7 +207,12 @@ export class AdminController {
     @Param('id', ParseUUIDPipe) tableId: string,
     @Body() dto: JoinTableDto,
   ) {
-    return this.adminService.joinTable(tableId, dto.botId, dto.buyIn, dto.seatNumber);
+    return this.adminService.joinTable(
+      tableId,
+      dto.botId,
+      dto.buyIn,
+      dto.seatNumber,
+    );
   }
 
   @Post('tables/:id/leave')
@@ -280,5 +285,4 @@ export class AdminController {
       password: body.password,
     });
   }
-
 }

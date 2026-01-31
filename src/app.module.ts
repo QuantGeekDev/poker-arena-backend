@@ -15,6 +15,7 @@ import { StatsModule } from './stats/stats.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { EventsModule } from './events/events.module.js';
 import { QueueModule } from './queue/queue.module.js';
+import { SandboxModule } from './sandbox/sandbox.module.js';
 import { configuration, validate } from './config/index.js';
 
 @Module({
@@ -38,6 +39,7 @@ import { configuration, validate } from './config/index.js';
     WebhookModule,
     StatsModule,
     AdminModule,
+    SandboxModule,
   ],
   controllers: [AppController],
   providers: [AppService],
