@@ -10,6 +10,9 @@
 		},
 		{
 			"path": "../poker-bot-sdk-ts"
+		},
+		{
+			"path": "../poker-arena-bot-implementation"
 		}
 	],
 	"settings": {},

@@ -293,6 +293,13 @@ export class GameOrchestratorService implements OnModuleInit {
     handId: string,
   ): Promise<void> {
     await this.statsService.updateStatsForHand(handId);
+    
+    // Reset table status to waiting so a new hand can be started
+    await this.tablesService.updateTableStatus(tableId, 'waiting');
+    
+    // Clear the game state since the hand is complete
+    await this.gameEngine.clearGameState(tableId);
+    
     this.logger.log(`Hand ${handId} complete at table ${tableId}`);
   }
 
