@@ -23,3 +23,4 @@ import { EventsModule } from '../events/events.module.js';
   exports: [TablesService, GameOrchestratorService],
 })
 export class TablesModule {}
+

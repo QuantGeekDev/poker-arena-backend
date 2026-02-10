@@ -23,3 +23,4 @@ export class UpdateBotDto {
   @IsBoolean()
   isActive?: boolean;
 }
+

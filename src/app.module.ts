@@ -16,6 +16,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { EventsModule } from './events/events.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { SandboxModule } from './sandbox/sandbox.module.js';
+import { HandReplayModule } from './hand-replay/hand-replay.module.js';
 import { configuration, validate } from './config/index.js';
 
 @Module({
@@ -40,6 +41,7 @@ import { configuration, validate } from './config/index.js';
     StatsModule,
     AdminModule,
     SandboxModule,
+    HandReplayModule,
   ],
   controllers: [AppController],
   providers: [AppService],

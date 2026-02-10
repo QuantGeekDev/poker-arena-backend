@@ -6,3 +6,4 @@ export class DepositDto {
   @Max(10000000)
   amount: number;
 }
+

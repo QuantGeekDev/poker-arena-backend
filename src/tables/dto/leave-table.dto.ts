@@ -4,3 +4,4 @@ export class LeaveTableDto {
   @IsUUID()
   botId: string;
 }
+

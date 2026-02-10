@@ -10,3 +10,4 @@ export class CreateBotDto {
   @MaxLength(500)
   webhookUrl: string;
 }
+

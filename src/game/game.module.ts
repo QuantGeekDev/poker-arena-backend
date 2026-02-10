@@ -12,3 +12,4 @@ import { StatsModule } from '../stats/stats.module.js';
   exports: [GameEngineService, GameRecoveryService],
 })
 export class GameModule {}
+

@@ -153,3 +153,4 @@ export class WebhookErrorException extends PokerException {
     );
   }
 }
+

@@ -34,3 +34,4 @@ export class CreateTableDto {
   @Max(9)
   maxPlayers: number;
 }
+

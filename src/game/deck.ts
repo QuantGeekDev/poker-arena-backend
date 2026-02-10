@@ -46,3 +46,4 @@ export function getRankValue(rank: string): number {
   const rankIndex = RANKS.indexOf(rank);
   return rankIndex + 2;
 }
+

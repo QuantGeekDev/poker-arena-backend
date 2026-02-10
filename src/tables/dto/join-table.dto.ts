@@ -14,3 +14,4 @@ export class JoinTableDto {
   @Max(8)
   preferredSeat?: number;
 }
+
