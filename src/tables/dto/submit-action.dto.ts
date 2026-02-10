@@ -12,3 +12,4 @@ export class SubmitActionDto {
   @Min(1)
   amount?: number;
 }
+

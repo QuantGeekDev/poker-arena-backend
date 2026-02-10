@@ -28,3 +28,4 @@ export default () => ({
     from: process.env.MAILGUN_FROM,
   },
 });
+

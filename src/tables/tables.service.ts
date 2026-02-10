@@ -280,3 +280,4 @@ export class TablesService {
       .where(eq(tableSeats.id, seatId));
   }
 }
+

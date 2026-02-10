@@ -175,3 +175,4 @@ export interface HandCompleteEvent {
   yourNewStack: number;
   showdownHands: Record<string, [Card, Card]>;
 }
+

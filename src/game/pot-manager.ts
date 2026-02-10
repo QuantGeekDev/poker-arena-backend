@@ -68,3 +68,4 @@ export function calculatePots(contributions: PlayerContribution[]): Pot[] {
 export function calculateTotalPot(contributions: PlayerContribution[]): number {
   return contributions.reduce((sum, c) => sum + c.amount, 0);
 }
+
